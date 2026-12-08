@@ -373,7 +373,10 @@ namespace TrainDefense.Game
 
             // 옵션 음소거는 항상 존중하되, 일시 억제(Pause 등)는 ignoreSuppress로 우회 가능
             bool silenced = IsSfxMuted || (_isSfxSuppressed && !ignoreSuppress);
-            if (silenced)
+            // 원샷은 버리지만 반복음은 소리만 끈 채 돌린다. 반복음은 켠 쪽(화염 포탑·범위 포탑·블랙홀)이 "켜져 있다"고 기억하고
+            // 다시 부르지 않으므로, 여기서 버리면 음소거를 풀어도 껐다 다시 켤 때까지(화염은 표적을 잃을 때까지) 소리가 없다.
+            // 소스의 mute는 ApplySfxSettings가 걸고 MuteSFX·SuppressSFX가 풀 때 함께 풀린다.
+            if (silenced && !isLoop)
                 return;
 
             // 루프는 StopSFX·IsSFXPlaying이 클립으로 소스를 찾으므로 항상 하나만 둔다.
