@@ -35,7 +35,7 @@ namespace TrainDefense.Game.UI
       // 엘리트 교체 시 슬롯에 부여하는 고정 이름. 튜토리얼이 GameObject.Find로 엘리트 슬롯을 찾기 위함.
       public const string EliteSlotObjectName = "EliteTrainInfoSlotUI";
       private const float LongPressDuration = 0.25f;
-      // 체력바 단계 색 — GameMadang 팩 팔레트 기준(형광 Color.green/red 대신). 높음=GM_CheckV 체크 녹색, 중간=GM_ButtonSimpleYellow 면색, 낮음=GM_ButtonSimpleRed 면색
+      // 체력바 단계 색 — GameMadang 팩 팔레트 기준(형광 Color.green/red 대신). 높음=GM_CheckV 체크 녹색, 중간=팩의 노란 버튼 면색, 낮음=팩의 빨간 버튼 면색
       private static readonly Color HealthColorHigh = new Color(0.47058824f, 0.72156863f, 0.1882353f);
       private static readonly Color HealthColorMiddle = new Color(0.84705882f, 0.59607843f, 0.1882353f);
       private static readonly Color HealthColorMiddleLow = new Color(0.81568627f, 0.40784314f, 0.15686275f);
