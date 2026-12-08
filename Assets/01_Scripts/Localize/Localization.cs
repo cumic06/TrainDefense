@@ -22,8 +22,8 @@ namespace TrainDefense.Localize
 
         // RTL(오른쪽→왼쪽) 언어코드 집합. 헤더명을 SystemLanguage enum 이름으로 쓰는 경우(Arabic/Hebrew)와
         // BCP-47 코드(ar/he/fa/ur)를 모두 인식한다. 지역변형("ar-SA")은 '-' 앞 prefix로 판정한다.
-        // 참고: isRightToLeftText는 양방향 정렬만 처리하며, 아랍어 글자 연결(contextual shaping)은
-        // RTLTMPro 같은 reshaper가 별도로 필요하다(후속 과제).
+        // 참고: isRightToLeftText는 글자를 오른쪽→왼쪽으로 놓기만 한다. 숫자·라틴 구간 순서와
+        // 아랍어 글자 연결(contextual shaping)은 RightToLeftTextPreprocessor가 맡는다.
         private static readonly HashSet<string> _rtlCodes = new(StringComparer.OrdinalIgnoreCase)
         {
             "Arabic", "Hebrew", "Persian", "Urdu",

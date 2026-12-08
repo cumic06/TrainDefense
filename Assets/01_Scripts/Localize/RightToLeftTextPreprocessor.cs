@@ -1,5 +1,9 @@
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
+using RTLTMPro;
 using TMPro;
+using UnityEngine.TextCore;
 
 namespace TrainDefense.Localize
 {
@@ -7,11 +11,17 @@ namespace TrainDefense.Localize
     // 그래서 아랍어 문장 속 숫자·라틴 단어("30$", "Free")까지 뒤집혀 보인다("$03", "eerF").
     // RTL 언어일 때만 TMP에 붙여, 숫자·라틴 구간을 미리 역순으로 바꿔 두면 TMP가 다시 뒤집어 제대로 보인다.
     // 리치 텍스트 태그(<color>, <size>, <sprite> 등)는 손대지 않는다.
+    // 아랍 글자는 그 전에 낱말 안 위치에 맞는 모양으로 바꿔 둔다(_ShapeArabicLetters) — TMP는 이 모양을 스스로 고르지 않는다.
     public class RightToLeftTextPreprocessor : ITextPreprocessor
     {
         public static readonly RightToLeftTextPreprocessor Shared = new();
 
         private const int MAX_TAG_LENGTH = 128;
+        // 모양을 바꿀 수 있는 아랍 글자 범위(함자 ء ~ 야 ي).
+        private const char FIRST_ARABIC_LETTER = 'ء';
+        private const char LAST_ARABIC_LETTER = 'ي';
+        // RTLTMPro가 람-알레프(لا)를 한 글자로 합치고 알레프 자리에 남기는 빈 자리 표시.
+        private const int MERGED_LETTER_PLACEHOLDER = 0xFFFF;
 
         // 숫자 앞에 붙는 기호("$30", "+5", "-5")와 뒤에 붙는 기호("30$", "5%")는 숫자와 한 덩어리로 본다.
         private const string LEADING_ATTACHED_SYMBOLS = "$+-";
@@ -20,12 +30,45 @@ namespace TrainDefense.Localize
         private const string INNER_SEPARATORS = ".,:/ ";
 
         [System.ThreadStatic] private static StringBuilder _builder;
+        [System.ThreadStatic] private static FastStringBuilder _plainLetters;
+        [System.ThreadStatic] private static FastStringBuilder _shapedLetters;
+        [System.ThreadStatic] private static List<(int letterIndex, int tagStart, int tagLength)> _tagSpans;
+
+        // 오른쪽→왼쪽으로 바꾸면서 글자 간격 조정(kern)을 끈 글자들. 다른 언어로 돌아올 때 이것만 다시 켠다(원래 꺼 둔 글자는 그대로).
+        private static readonly ConditionalWeakTable<TMP_Text, object> _kerningDisabledTexts = new();
+        private static readonly object _kerningDisabledMark = new();
+
+        // 글자 컴포넌트 하나를 지금 언어의 글 방향에 맞춘다. 방향을 정하는 곳은 전부 이 메서드를 쓴다.
+        public static void ApplyDirection(TMP_Text text, bool isRightToLeft)
+        {
+            if (text == null) return;
+
+            text.isRightToLeftText = isRightToLeft;
+            text.textPreprocessor = isRightToLeft ? Shared : null;
+
+            // 글꼴에서 읽어 온 글자 간격 조정 값 중 '옆으로 옮기기'가 글꼴 단위 그대로 들어와(-3.6이어야 할 값이 -40),
+            // 오른쪽→왼쪽 글에서는 ر·ز 같은 글자가 옆 글자 위로 밀린다. 오른쪽→왼쪽인 동안만 조정을 끈다.
+            List<OTL_FeatureTag> fontFeatures = text.fontFeatures;
+            if (isRightToLeft)
+            {
+                if (!fontFeatures.Remove(OTL_FeatureTag.kern)) return;
+
+                text.fontFeatures = fontFeatures;
+                if (!_kerningDisabledTexts.TryGetValue(text, out _)) _kerningDisabledTexts.Add(text, _kerningDisabledMark);
+            }
+            else if (_kerningDisabledTexts.Remove(text) && !fontFeatures.Contains(OTL_FeatureTag.kern))
+            {
+                fontFeatures.Add(OTL_FeatureTag.kern);
+                text.fontFeatures = fontFeatures;
+            }
+        }
 
         public string PreprocessText(string text)
         {
             if (string.IsNullOrEmpty(text)) return text;
 
             _builder ??= new StringBuilder(text.Length);
+            text = _ShapeArabicLetters(text);
             _builder.Clear();
 
             int index = 0;
@@ -59,6 +102,87 @@ namespace TrainDefense.Localize
             }
 
             return _builder.ToString();
+        }
+
+        // 아랍 글자는 낱말 안 위치(처음·가운데·끝·홀로)에 따라 모양이 다른데, TMP는 늘 홀로 쓰는 모양으로 그려 글자가 전부 떨어져 보인다.
+        // 글꼴에 들어 있는 위치별 모양 글자(U+FE70~FEFF)로 미리 바꿔 둔다. 어느 모양인지 고르는 일은 RTLTMPro의 GlyphFixer에 맡긴다.
+        // 태그는 낱말 사이에 끼어 있어도 이어짐을 끊지 않게 빼고 고른 뒤 제자리에 되돌린다(예: "المتبق<nobr>ي -30%</nobr>").
+        // 모음 부호도 같은 이유로 빼고 고른 뒤 되돌린다(RTLTMPro TashkeelFixer). 글자 순서와 숫자는 바꾸지 않는다.
+        private static string _ShapeArabicLetters(string text)
+        {
+            if (!_HasArabicLetter(text)) return text;
+
+            _plainLetters ??= new FastStringBuilder(text.Length);
+            _shapedLetters ??= new FastStringBuilder(text.Length);
+            _tagSpans ??= new List<(int letterIndex, int tagStart, int tagLength)>();
+            _plainLetters.Clear();
+            _tagSpans.Clear();
+
+            int index = 0;
+            while (index < text.Length)
+            {
+                char current = text[index];
+
+                if (current == '<')
+                {
+                    int tagEnd = _FindTagEnd(text, index);
+                    if (tagEnd > index)
+                    {
+                        _tagSpans.Add((_plainLetters.Length, index, tagEnd - index + 1));
+                        index = tagEnd + 1;
+                        continue;
+                    }
+                }
+
+                if (char.IsHighSurrogate(current) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+                {
+                    _plainLetters.Append(char.ConvertToUtf32(current, text[index + 1]));
+                    index += 2;
+                    continue;
+                }
+
+                _plainLetters.Append(current);
+                index++;
+            }
+
+            // 모음 부호를 뺐다가 같은 자리에 되돌리므로, 되돌린 뒤의 글자 자리는 태그를 뺀 원문과 그대로 맞는다.
+            TashkeelFixer.RemoveTashkeel(_plainLetters);
+            GlyphFixer.Fix(_plainLetters, _shapedLetters, preserveNumbers: true, farsi: false, fixTextTags: false);
+            TashkeelFixer.RestoreTashkeel(_shapedLetters);
+
+            _builder.Clear();
+            int tagCursor = 0;
+
+            for (int letterIndex = 0; letterIndex <= _shapedLetters.Length; letterIndex++)
+            {
+                while (tagCursor < _tagSpans.Count && _tagSpans[tagCursor].letterIndex == letterIndex)
+                {
+                    _builder.Append(text, _tagSpans[tagCursor].tagStart, _tagSpans[tagCursor].tagLength);
+                    tagCursor++;
+                }
+
+                if (letterIndex == _shapedLetters.Length) break;
+
+                int codePoint = _shapedLetters.Get(letterIndex);
+                if (codePoint == MERGED_LETTER_PLACEHOLDER) continue;
+
+                if (codePoint > char.MaxValue)
+                    _builder.Append(char.ConvertFromUtf32(codePoint));
+                else
+                    _builder.Append((char)codePoint);
+            }
+
+            return _builder.ToString();
+        }
+
+        private static bool _HasArabicLetter(string text)
+        {
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] >= FIRST_ARABIC_LETTER && text[i] <= LAST_ARABIC_LETTER) return true;
+            }
+
+            return false;
         }
 
         // [start, end) 구간에서 양 끝의 느슨한 기호를 뺀 뒤, 글자·숫자가 있으면 그 부분만 역순으로 붙인다.
