@@ -150,10 +150,13 @@ namespace TrainDefense.Game
         // {0}은 옛 표기(다음 누적 총값)의 잔여 자리 — 31개 언어 로컬라이즈 템플릿의 인덱스 호환을 위해 빈칸으로 채운다.
         // ★ {2}/{3}(현재/최대) 표기는 2026-07-21 사용자 지시로 템플릿에서 제거됨 — 인자는 템플릿 복구 대비 계속 전달한다.
         // 증가/감소 방향은 설명 문구가 표현하므로 값은 크기(양수)만 표시한다. (예: 공속 -1 → "+1")
+        // 단, 포탑 스탯이 아닌 값을 줄이는 강화(포격 대기시간 -5)는 문구가 "감소합니다"라 +를 붙이지 않는다. ("+5% 감소" 방지)
         private static string _BuildStatUpgradeDescription(UpgradeData upgradeData, int currentLevel)
         {
-            float perLevelAmount = Mathf.Abs(upgradeData.GetPerLevelValue());
-            string increaseAmountText = perLevelAmount != 0 ? $"+{perLevelAmount}" : "";
+            float perLevelValue = upgradeData.GetPerLevelValue();
+            float perLevelAmount = Mathf.Abs(perLevelValue);
+            bool isReduction = upgradeData.UpgradeDataType != UpgradeDataType.TrainUpgrade && perLevelValue < 0f;
+            string increaseAmountText = perLevelAmount != 0 ? (isReduction ? $"{perLevelAmount}" : $"+{perLevelAmount}") : "";
 
             float currentValue = Mathf.Abs(upgradeData.GetTotalValueAtLevel(currentLevel));
             float maxValue = Mathf.Abs(upgradeData.GetTotalValueAtLevel(upgradeData.MaxUpgradeCount));
