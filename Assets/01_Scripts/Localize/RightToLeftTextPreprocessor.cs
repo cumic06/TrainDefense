@@ -155,7 +155,11 @@ namespace TrainDefense.Localize
 
             for (int letterIndex = 0; letterIndex <= _shapedLetters.Length; letterIndex++)
             {
-                while (tagCursor < _tagSpans.Count && _tagSpans[tagCursor].letterIndex == letterIndex)
+                // 람과 알레프 사이에 끼어 있던 태그는 합쳐진 글자 앞으로 당긴다. 그래야 합쳐진 글자가 태그 범위 밖으로 빠지지 않는다.
+                bool isMergedLetter = letterIndex + 1 < _shapedLetters.Length && _shapedLetters.Get(letterIndex + 1) == MERGED_LETTER_PLACEHOLDER;
+                int lastTagLetterIndex = isMergedLetter ? letterIndex + 1 : letterIndex;
+
+                while (tagCursor < _tagSpans.Count && _tagSpans[tagCursor].letterIndex <= lastTagLetterIndex)
                 {
                     _builder.Append(text, _tagSpans[tagCursor].tagStart, _tagSpans[tagCursor].tagLength);
                     tagCursor++;
