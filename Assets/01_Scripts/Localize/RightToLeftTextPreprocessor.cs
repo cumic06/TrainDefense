@@ -28,10 +28,13 @@ namespace TrainDefense.Localize
         private const string TRAILING_ATTACHED_SYMBOLS = "$%";
         // 구간 안쪽에서만 허용되는 구분 기호("1,000", "1.5", "10:30", "a/b"). 구간 양 끝에 오면 구간에서 뺀다.
         private const string INNER_SEPARATORS = ".,:/ ";
+        // 여는·닫는 괄호 짝. 오른쪽→왼쪽 글에서는 좌우를 바꿔 넣어야 "(+16)"이 ")+16("으로 보이지 않는다(TMP는 바꿔 주지 않는다).
+        private const string BRACKET_PAIRS = "()[]{}";
 
         [System.ThreadStatic] private static StringBuilder _builder;
         [System.ThreadStatic] private static FastStringBuilder _plainLetters;
         [System.ThreadStatic] private static FastStringBuilder _shapedLetters;
+        [System.ThreadStatic] private static int _letterBufferCapacity;
         [System.ThreadStatic] private static List<(int letterIndex, int tagStart, int tagLength)> _tagSpans;
 
         // 오른쪽→왼쪽으로 바꾸면서 글자 간격 조정(kern)을 끈 글자들. 다른 언어로 돌아올 때 이것만 다시 켠다(원래 꺼 둔 글자는 그대로).
@@ -89,7 +92,8 @@ namespace TrainDefense.Localize
 
                 if (!_IsRunCharacter(current))
                 {
-                    _builder.Append(current);
+                    int bracketIndex = BRACKET_PAIRS.IndexOf(current);
+                    _builder.Append(bracketIndex < 0 ? current : BRACKET_PAIRS[bracketIndex ^ 1]);
                     index++;
                     continue;
                 }
@@ -112,8 +116,16 @@ namespace TrainDefense.Localize
         {
             if (!_HasArabicLetter(text)) return text;
 
-            _plainLetters ??= new FastStringBuilder(text.Length);
-            _shapedLetters ??= new FastStringBuilder(text.Length);
+            // 두 버퍼는 늘 같은 용량으로 함께 만든다. GlyphFixer가 쓰는 FastStringBuilder.SetValue(다른 버퍼)는 상대 배열을 용량째 복사해,
+            // 받는 쪽 용량이 더 작으면 예외가 난다(짧은 글 뒤에 모음 부호가 있는 글이 오면 한쪽만 커져 그 뒤 글이 연달아 깨졌다).
+            // 글이 용량보다 길 때만 둘 다 새로 만들면, 아래에서 어느 쪽도 스스로 커질 일이 없어 용량이 어긋나지 않는다.
+            if (_plainLetters == null || _letterBufferCapacity < text.Length)
+            {
+                _letterBufferCapacity = System.Math.Max(text.Length, _letterBufferCapacity * 2);
+                _plainLetters = new FastStringBuilder(_letterBufferCapacity);
+                _shapedLetters = new FastStringBuilder(_letterBufferCapacity);
+            }
+
             _tagSpans ??= new List<(int letterIndex, int tagStart, int tagLength)>();
             _plainLetters.Clear();
             _tagSpans.Clear();

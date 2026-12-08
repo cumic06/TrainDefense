@@ -67,6 +67,9 @@ namespace TrainDefense.Game.UI
 
          _baseText = text != null ? text.text : string.Empty;
 
+         // 코드가 글자를 넣는 화면이라, 아랍어처럼 오른쪽→왼쪽 언어에서 글 방향이 맞도록 아래 글자를 맡긴다.
+         LocalizeFontSwitcher.RegisterDirectionInChildren(text);
+
          // 에디터에서 부착돼 있으면 그대로 쓰고, 없으면 런타임에 추가한다.
          // PlayAsync 진입 시 오브젝트가 비활성 상태라 AddComponent 시 OnEnable이 발생하지 않아 안전하다.
          if (!TryGetComponent(out _textAnimator))

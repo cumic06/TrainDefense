@@ -59,6 +59,9 @@ namespace TrainDefense.Game.UI.Collection
 
         private void Awake()
         {
+            // 코드가 글자를 넣는 화면이라, 아랍어처럼 오른쪽→왼쪽 언어에서 글 방향이 맞도록 아래 글자를 맡긴다.
+            LocalizeFontSwitcher.RegisterDirectionInChildren(this);
+
             if (closeButton != null)
                 closeButton.onClick.AddListener(Close);
 

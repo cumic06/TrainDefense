@@ -163,6 +163,9 @@ namespace TrainDefense.Game.UI
             if (turretSlotText != null)
                 _turretSlotOriginalColor = turretSlotText.color;
 
+            // 코드가 글자를 넣는 화면이라, 아랍어처럼 오른쪽→왼쪽 언어에서 글 방향이 맞도록 아래 글자를 맡긴다.
+            LocalizeFontSwitcher.RegisterDirectionInChildren(turretSlotText);
+
             // 코드가 채우는 문구라 LocalizeText처럼 자동 갱신되지 않는다 — 언어가 바뀌면 직접 다시 그린다.
             Localization.OnLanguageChanged += _RefreshTurretSlotText;
         }

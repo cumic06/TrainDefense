@@ -86,6 +86,16 @@ namespace Febucci.TextAnimatorForUnity.TextMeshPro
 
             textInfo = tmpComponent.GetTextInfo(tmpComponent.text);
             tmpComponent.renderMode = TextRenderFlags.DontRender;
+
+            // [TrainDefense 수정] GetTextInfo(string)은 TMP의 textPreprocessor를 거치지 않는다.
+            // 전처리기가 글자를 바꾸는 언어(아랍어 이어 쓰기·숫자 순서)에서는 위에서 받은 글자 정보가
+            // 실제로 그려지는 글자와 달라 글자가 깨지거나 사라지므로, 전처리기를 거치는 경로로 한 번 더 만든다.
+            if (tmpComponent.textPreprocessor != null)
+            {
+                ForceMeshUpdate();
+                textInfo = tmpComponent.textInfo;
+                tmpComponent.renderMode = TextRenderFlags.DontRender;
+            }
         }
         public int GetCharactersCount() => textInfo.characterCount;
 
@@ -117,6 +127,12 @@ namespace Febucci.TextAnimatorForUnity.TextMeshPro
                 currentCharInfo = textInfo.characterInfo[i];
 
                 ref CharacterData temp = ref characters[i];
+
+                // [TrainDefense 수정] 언어를 바꿔 textPreprocessor가 붙거나 떨어지면 같은 글도 글자 수가 달라진다
+                // (아랍어 람-알레프는 두 글자가 한 글자로 합쳐진다). 글을 다시 넣기 전까지 늘어난 글자는 아직 준비되지 않은 칸이라 건너뛴다.
+                if (temp.source.positions == null)
+                    break;
+
                 temp.info.isRendered = currentCharInfo.isVisible;
                 temp.info.character = currentCharInfo.character;
                 //Updates TMP char info
